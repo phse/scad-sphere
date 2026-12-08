@@ -11,6 +11,7 @@ import app.heckit.ide.scadsphere.render.MeshStats
 import app.heckit.ide.scadsphere.render.OpenScad
 import app.heckit.ide.scadsphere.render.OpenScadRender
 import app.heckit.ide.scadsphere.render.RenderMessage
+import app.heckit.ide.scadsphere.render.RenderProfile
 import com.intellij.mcpserver.McpToolset
 import com.intellij.mcpserver.annotations.McpDescription
 import com.intellij.mcpserver.annotations.McpTool
@@ -274,6 +275,51 @@ class ScadToolset : McpToolset {
                 runCatching { PrintAnalysis.drawSection(section, target, imageSize.coerceIn(200, 2000), "${file.name}: $name = ${number(value)} mm, ${number(section.area)} mm²") }
                     .onSuccess { append("Image (").append(ua).append(" to the right, ").append(va).append(" up): ").append(target.path).append('\n') }
                     .onFailure { append("No image: ").append(it.message).append('\n') }
+            }
+        }
+    }
+
+    @McpTool
+    @McpDescription(
+        """
+        |Measures where the render time of an OpenSCAD file (.scad) goes: renders the statements one by one (the others
+        |switched off with *), drills into blocks, if branches and modules of the same file that take a large share, and
+        |returns the time per line. Use it when a model renders slowly, to find the part worth optimizing (lower ${'$'}fn,
+        |minkowski/hull on fewer faces, render()). Needs one OpenSCAD run per measured part, so it takes a while for slow models.
+        """
+    )
+    suspend fun scad_render_time(
+        @McpDescription("Path of the .scad file, absolute or relative to the project root.")
+        filePath: String,
+        @McpDescription("Variables to override: one 'name=value' per line, values as OpenSCAD expressions.")
+        parameters: String = "",
+    ): String {
+        val project = currentCoroutineContext().project
+        val file = resolve(project, filePath)
+        if (!file.isFile) return "File not found: ${file.path}"
+        if (!file.extension.equals("scad", ignoreCase = true)) return "Not an OpenSCAD file: ${file.name}"
+        val exe = OpenScad.executable() ?: return NOT_FOUND
+        val virtualFile = LocalFileSystem.getInstance().refreshAndFindFileByIoFile(file) ?: return "File not found: ${file.path}"
+        val plan = ReadAction.nonBlocking<RenderProfile.Plan?> {
+            (PsiManager.getInstance(project).findFile(virtualFile) as? ScadFile)?.let { RenderProfile.plan(it) }
+        }.executeSynchronously() ?: return "Could not read ${file.name}."
+        return withContext(Dispatchers.IO) {
+            val profile = try {
+                RenderProfile.measure(OpenScadRender(exe), file, plan, defines(parameters), cancelled = { false })
+            } catch (failure: RenderProfile.Failure) {
+                return@withContext "Rendering failed.\n" + failure.messages.joinToString("\n") { "${it.level}: ${it.text}" + (it.line?.let { line -> " (line $line)" } ?: "") }
+            }
+            buildString {
+                append("File: ").append(file.path).append('\n')
+                append("Total: ").append(RenderProfile.seconds(profile.total)).append(" (startup, include/use and variables: ")
+                    .append(RenderProfile.seconds(profile.baseline)).append(", not counted), ").append(profile.runs).append(" OpenSCAD runs\n")
+                if (profile.incomplete) append("Stopped after the maximum number of runs; deeper parts were not measured.\n")
+                RenderProfile.culprit(profile)?.let { append("Most of the time: line ").append(it.line + 1).append(' ').append(it.label).append('\n') }
+                append("Per statement, slowest first (level 0 = top level, higher = inside a block, branch or module body; a time includes everything inside):\n")
+                for (entry in profile.entries.sortedByDescending { it.seconds }) {
+                    append("  line ").append(entry.line + 1).append(" (level ").append(entry.depth).append("): ").append(entry.label)
+                        .append(" - ").append(RenderProfile.seconds(entry.seconds)).append(" (").append(Math.round(entry.share * 100)).append(" %)\n")
+                }
             }
         }
     }

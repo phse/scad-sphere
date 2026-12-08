@@ -126,6 +126,20 @@ eps = 0.01;
 | Unused use statement | `use <…>` without any used module or function (including the files it includes) | `include` | remove statement |
 | Missing argument | calls of own modules/functions without a parameter that has no default value | built-ins, parameters starting with `$` or `_` | – |
 | Deprecated module or argument | `assign`, `child`, `import_stl`, `import_off`, `import_dxf`, `dxf_linear_extrude`, `dxf_rotate_extrude`; `import(filename =)`, `polyhedron(triangles =)`, `file`/`layer` of `linear_extrude`/`rotate_extrude` | own modules with these names | replace with `let`, `children`, `import`, `file`, `faces` |
+| Not supported by MakerWorld | in files meant for MakerWorld's Parametric Model Maker: `include`/`use` other than BOSL2, UB, KeyV2, gridfinity-rebuilt-openscad, threads-scad, Getriebe, knurledFinishLib_v2; `import()`/`surface()` of files other than `default.stl`, `default.svg`, `default.png`; fonts MakerWorld does not have; font and hex color parameters without `// font`/`// color`; calls of `mw_plate_N()`/`mw_assembly_view()`; `// preview[…]` | files without `mw_plate_…`, `// font`, `// color` or `"default.stl"` unless *Check for MakerWorld* is on (editor context menu) | add `// font` / `// color` |
+
+The MakerWorld rules come from Bambu's release posts and staff answers in the Bambu Lab forum and from the library and
+font lists MakerWorld loads itself (December 2026) - Bambu has no documentation page for them.
+
+## Render time per line
+
+*Measure Render Time* (editor context menu, preview toolbar) renders the statements of the file one by one - the others
+switched off with `*` - and shows the time at the end of each line, e.g. `⏱ 2.4 s · 61 %`; shares of 25 % and more are
+highlighted. Parts with at least 10 % of the total (and 0.2 s) are split further into the statements of their block,
+their `if` branches or the body of the module they call (modules of the same file). A run without any object -
+startup, `include`/`use` and top-level variables - is measured first and subtracted. The Customizer values and the
+backend from the settings are used; at most 60 OpenSCAD runs. The times disappear as soon as the file is edited; the
+notification at the end names the part with most of the time and offers *Measure Again*.
 
 ## Intentions (⌥⏎ / Alt+Enter)
 
@@ -273,6 +287,7 @@ with its library folders and backend. Paths are absolute or relative to the proj
 | `scad_view` | `filePath` | string | active editor | an open `.scad` or mesh file |
 | | `imageSize` | int | 1000 | longer side of the PNG, 0 = none |
 | | `outputDir` | string | temp folder | PNG `<name>-view.png` |
+| `scad_render_time` | `filePath`, `parameters` | string | – | `.scad` file; time per statement as for *Measure Render Time* |
 
 `scad_render` returns the result (ok, failed, empty, 2D), size and bounding box in mm, triangle count, volume (cm³) and
 surface (cm²), the overhangs for printing (faces more than 45° from vertical, not on the bed: area, share of the surface,

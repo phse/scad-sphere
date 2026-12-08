@@ -66,6 +66,18 @@ loop or `let` it lives in).
   snap-fit hook. Inserts the call at the caret and the module once at the end of the file, without a library. Holes and
   pockets reach from z = 0 downwards (move them to the surface, subtract them with `difference()`); the clearance is
   added to every pocket and remembered.
+- **Render time per line** (*Measure Render Time* in the editor context menu and the preview toolbar): renders the
+  statements one by one - all others switched off with `*` - and shows the time at the end of each line (`⏱ 2.4 s · 61 %`,
+  large shares highlighted). Parts that take at least 10 % (and 0.2 s) are split further: blocks, `if` branches and the
+  body of a module from the same file. A run without any object (startup, `include`/`use`, top-level variables) is
+  subtracted from every time. At most 60 OpenSCAD runs; the times disappear with the first edit.
+- **MakerWorld check** (inspection, in files meant for MakerWorld's Parametric Model Maker): `include`/`use` of anything
+  but the bundled libraries (BOSL2, UB, KeyV2, gridfinity-rebuilt-openscad, threads-scad, Getriebe, knurledFinishLib_v2),
+  `import()`/`surface()` of files other than the uploads `default.stl`, `default.svg`, `default.png`, fonts MakerWorld does
+  not have (its installed list, `src/main/resources/makerworld/fonts.txt`), font and hex color parameters without
+  `// font`/`// color` (quick fix), calls of `mw_plate_N()`/`mw_assembly_view()` and `// preview[…]` comments. A file counts
+  as meant for MakerWorld with `mw_plate_…`, `// font`, `// color` or `"default.stl"` in it, or with *Check for
+  MakerWorld* switched on in the editor context menu.
 - **Inspections** (*Settings | Editor | Inspections | OpenSCAD*): unused parameters and local variables, a variable
   assigned twice in the same scope (OpenSCAD uses the last value everywhere), `use` without any used module or
   function, calls that leave out a parameter without default value, deprecated or removed modules and arguments
@@ -256,7 +268,7 @@ also used for the preview)
 **MCP tools for AI assistants**
 
 With the IDE's MCP server enabled (*Settings | Tools | MCP Server*) an assistant such as Claude Code or Junie gets
-six tools. They use the OpenSCAD, the library folders and the backend from the settings.
+seven tools. They use the OpenSCAD, the library folders and the backend from the settings.
 
 | Tool | Arguments | Returns |
 | --- | --- | --- |
@@ -266,6 +278,7 @@ six tools. They use the OpenSCAD, the library folders and the backend from the s
 | `scad_print_check` | `filePath`, `parameters`, `parameterSet`, `overhangAngle` (default 45), `minWall` (default 0.8, 0 = off), `material` | overhangs (area, lowest point), spots starting in mid-air with position and radius, thin walls (area and spots), area on the bed, open and non-manifold edges, volume, weight, filament length, fit on the print bed from the settings |
 | `scad_section` | `filePath`, `axis` (`x`, `y`, `z`), `position` (default the middle), `parameters`, `parameterSet`, `imageSize`, `outputDir` | area, perimeter, number of pieces and extent of the cross-section, PNG of the section (hatched, with scale bar) |
 | `scad_view` | `filePath` (empty = active editor), `imageSize` (default 1000, 0 = none), `outputDir` | PNG of the 3D view exactly as the user sees it, view direction, section, kept measurements, print check results, selected and hidden parts, kept cuts |
+| `scad_render_time` | `filePath` (`.scad`), `parameters` | total render time, startup/include/variables, the part with most of the time, and every measured statement with line, level, time and share |
 
 `scad_render` uses the unsaved editor content if the file is open and modified. The images are written by OpenSCAD
 itself (`-o view.png --camera … --viewall`), so no preview has to be open. `scad_print_check` and `scad_section` render an
@@ -383,7 +396,9 @@ project with its own `screenshots.txt`.
 | `render/EchoLines.kt` | Line marks for `echo` and the values of assignments in the preview run |
 | `render/PrintAnalysis.kt` | Print check and cross-sections without the viewer (MCP tools): the same algorithms as the viewer in Kotlin |
 | `editor/PrintHardware.kt`, `editor/PrintFixes.kt` | *Print Hardware…*; support pillars and print orientation written into the `.scad` |
-| `mcp/ScadToolset.kt` | MCP tools `scad_render`, `scad_parameters`, `scad_export`, `scad_print_check`, `scad_section`, `scad_view` |
+| `mcp/ScadToolset.kt` | MCP tools `scad_render`, `scad_parameters`, `scad_export`, `scad_print_check`, `scad_section`, `scad_view`, `scad_render_time` |
+| `render/RenderProfile.kt`, `RenderTimes.kt`, `editor/RenderTimeAction.kt` | *Measure Render Time*: plan from the PSI, runs with `*` on the siblings, times per line |
+| `lang/ScadMakerWorld.kt`, `resources/makerworld/fonts.txt` | MakerWorld check: bundled libraries, upload names, installed fonts, `// font`/`// color` |
 | `web/src/offLoader.js` | OFF with colors per face, as OpenSCAD writes it |
 
 Since 2026.x JCEF renders off-screen and a non-passive `wheel` listener makes Chromium wait for the page on every

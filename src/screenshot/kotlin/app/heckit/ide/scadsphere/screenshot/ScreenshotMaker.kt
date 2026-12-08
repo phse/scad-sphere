@@ -28,7 +28,7 @@ import javax.swing.JFrame
  * Erzeugt Screenshots in der Sandbox-IDE (./gradlew runIde -Pscreenshots=...). Zeichnet den Frame selbst in ein
  * Bild, braucht also keine Bildschirmaufnahme-Rechte. Welche Dateien, steht in marketplace/screenshots.txt
  * (bzw. `screenshots.txt` im Projekt bei -PscreenshotProject), je Zeile
- * `bildname: pfad [dark] [preview|editor] [messages] [nocustomizer] [customizerbottom] [set:name=wert …] [export:stl] [section:x:0.5[:flip]] [measure:[angle:|diameter:|hole:|area:]x,y,z;x,y,z] [up:y] [select:teil] [transform] [caret:text] [module:name] [print] [view:below] [keep] [dimensions] [split]` (`set:` ändert
+ * `bildname: pfad [dark] [preview|editor] [messages] [nocustomizer] [customizerbottom] [set:name=wert …] [export:stl] [section:x:0.5[:flip]] [measure:[angle:|diameter:|hole:|area:]x,y,z;x,y,z] [up:y] [select:teil] [transform] [caret:text] [module:name] [print] [view:below] [keep] [dimensions] [split] [rendertime] [problems]` (`set:` ändert
  * Customizer-Werte, `keep` behält die Messung, `dimensions` zeigt die Maße, `split` teilt am Schnitt und nimmt die erzeugte
  * Datei auf, `export:` nimmt zusätzlich den Export-Dialog für das Format auf, als `bildname-dialog.png`).
  * Ist nur in Builds mit -Pscreenshots enthalten.
@@ -198,6 +198,25 @@ object ScreenshotMaker {
                 }
                 Thread.sleep(4000)
             }
+            // rendertime: wie „Measure Render Time“ - wartet, bis alle Zeiten an den Zeilen stehen
+            if ("rendertime" in words) {
+                val document = edt { com.intellij.openapi.fileEditor.FileDocumentManager.getInstance().getDocument(file) } ?: error("no document")
+                edt { app.heckit.ide.scadsphere.editor.RenderTimeAction.measure(project, file, document) }
+                val times = app.heckit.ide.scadsphere.render.RenderTimes.getInstance(project)
+                val deadline = System.currentTimeMillis() + 120_000
+                Thread.sleep(2000)
+                while (System.currentTimeMillis() < deadline) {
+                    val current = edt { times.forFile(file.path, document) }
+                    if (current != null && current.measuring == null && current.entries.isNotEmpty()) break
+                    Thread.sleep(500)
+                }
+                Thread.sleep(1500)
+            }
+            // problems: Problems-Fenster mit den Meldungen der Datei
+            if ("problems" in words) {
+                edt { ToolWindowManager.getInstance(project).getToolWindow("Problems View")?.show() }
+                Thread.sleep(3000)
+            }
             if ("messages" in words) {
                 edt { FileEditorManager.getInstance(project).getEditors(file).filterIsInstance<ScadSplitEditor>().firstOrNull()?.preview?.expandMessages() }
                 Thread.sleep(800)
@@ -226,6 +245,7 @@ object ScreenshotMaker {
                 edt { dialog.close(DialogWrapper.CANCEL_EXIT_CODE) }
             }
             edt {
+                if ("problems" in words) ToolWindowManager.getInstance(project).getToolWindow("Problems View")?.hide()
                 FileEditorManager.getInstance(project).closeFile(file)
                 if (shotFile != file) FileEditorManager.getInstance(project).closeFile(shotFile)
             }

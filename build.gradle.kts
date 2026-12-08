@@ -96,6 +96,18 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>1.10.0</h3>
+            <ul>
+              <li>New name: SCAD Sphere for OpenSCAD (same plugin, updates continue).</li>
+              <li>Measure Render Time (editor context menu, preview toolbar): renders the parts of the model one by one and
+                  shows at the end of each line how long it takes, drilling into blocks, <code>if</code> branches and modules
+                  that take a large share - to find the <code>minkowski()</code> or <code>${"$"}fn</code> that makes a model slow.</li>
+              <li>MakerWorld check: in files meant for MakerWorld's Parametric Model Maker (<code>mw_plate_1()</code>,
+                  <code>// font</code>, <code>default.stl</code>, or switched on with <i>Check for MakerWorld</i>), libraries
+                  other than the bundled ones, uploads other than <code>default.stl/svg/png</code> and fonts MakerWorld does not
+                  have are marked; font and color parameters get <code>// font</code> and <code>// color</code> by quick fix.</li>
+              <li>New MCP tool <code>scad_render_time</code>: which lines make a model slow.</li>
+            </ul>
             <h3>1.9.0</h3>
             <ul>
               <li>Values in the code: computed assignments show their value from the last preview run at the end of the line,

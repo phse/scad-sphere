@@ -215,6 +215,28 @@ class OpenScadRender(private val exe: String) {
         }
     }
 
+    /** Lauf für [RenderProfile]: Dauer des ganzen Prozesses in Sekunden, ob ein Ergebnis entstand, Ausgabe. */
+    class TimedRun(val seconds: Double, val produced: Boolean, val exitCode: Int, val output: List<String>)
+
+    /**
+     * [text] wie die Vorschau rechnen (gleiches Backend, Bibliotheken, [defines]), aber als binäres STL bzw. bei [flat]
+     * als SVG, und die Zeit stoppen. Gemessen wird der ganze Lauf: Auswerten gehört dazu, nicht nur das Rendern, das
+     * `--summary time` meldet.
+     */
+    fun timed(file: File, text: String, defines: List<String>, flat: Boolean): TimedRun {
+        val dir = FileUtil.createTempDirectory("scadsphere", null, true)
+        try {
+            val binary = if (!flat && OpenScad.features(exe).binaryStl) listOf("--export-format", "binstl") else emptyList()
+            val target = File(dir, if (flat) "model.svg" else "model.stl")
+            val started = System.nanoTime()
+            val run = run(file, text, target, dir, defineArguments(defines) + binary)
+            val seconds = (System.nanoTime() - started) / 1e9
+            return TimedRun(seconds, !cancelled && target.isFile && target.length() > 0, run.exitCode, run.output)
+        } finally {
+            FileUtil.delete(dir)
+        }
+    }
+
     private class Run(val target: File, val output: List<String>, val exitCode: Int)
 
     private fun run(file: File, text: String?, target: File, dir: File, extra: List<String>): Run {

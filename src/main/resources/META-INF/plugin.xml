@@ -1,6 +1,6 @@
 <idea-plugin>
     <id>app.heckit.ide.scadsphere</id>
-    <name>SCAD Sphere</name>
+    <name>SCAD Sphere for OpenSCAD</name>
     <vendor url="https://heckit.app">heck\it</vendor>
 
     <description><![CDATA[
@@ -32,6 +32,10 @@
       deprecated modules and arguments (<code>assign</code>, <code>child</code>, <code>import_stl</code>, ...).
       Quick fixes and intentions: create an unknown module or function, inline a variable, extract a module, toggle <code>#</code>,
       turn a number into a Customizer parameter with a slider.</li>
+  <li><b>Render time per line</b>: measures which statement makes the model slow (<code>minkowski()</code>, <code>hull()</code>,
+      a high <code>$fn</code>) and shows the time at the end of its line - also inside modules.</li>
+  <li><b>MakerWorld check</b>: for models published with MakerWorld's Parametric Model Maker, marks libraries, uploaded files
+      and fonts it does not have, and adds <code>// font</code> and <code>// color</code> for its pickers.</li>
   <li>Documentation of the built-in modules and functions with a link to the manual; comments above your own modules, BOSL2 doc blocks and NopSCADlib <code>//!</code> comments.</li>
   <li>Structure view, folding, commenting, brace matching, indentation and Reformat Code.</li>
 </ul>
@@ -106,7 +110,8 @@
   <li><code>scad_print_check</code> checks a model for printing (overhangs, mid-air spots, thin walls, bed fit), <code>scad_section</code>
       returns a cross-section with its area as an image, and <code>scad_view</code> shows the assistant the 3D view exactly as you
       see it - with kept measurements and the section.</li>
-  <li><code>scad_parameters</code> lists the Customizer parameters and parameter sets, <code>scad_export</code> writes any export format.</li>
+  <li><code>scad_parameters</code> lists the Customizer parameters and parameter sets, <code>scad_export</code> writes any export format,
+      <code>scad_render_time</code> tells which lines make a model slow.</li>
 </ul>
 
 <p>The language support only searches OpenSCAD files: finding usages in PHP, HTML or any other language is never slowed down by it.
@@ -186,6 +191,8 @@ OpenSCAD itself is only needed for the preview, export and conversion.</p>
                          implementationClass="app.heckit.ide.scadsphere.lang.ScadMissingArgumentInspection" key="inspection.missingArgument.name" bundle="messages.ScadSphereBundle"/>
         <localInspection language="heckit.OpenSCAD" groupName="OpenSCAD" enabledByDefault="true" level="WARNING" shortName="ScadDeprecated"
                          implementationClass="app.heckit.ide.scadsphere.lang.ScadDeprecatedInspection" key="inspection.deprecated.name" bundle="messages.ScadSphereBundle"/>
+        <localInspection language="heckit.OpenSCAD" groupName="OpenSCAD" enabledByDefault="true" level="WARNING" shortName="ScadMakerWorld"
+                         implementationClass="app.heckit.ide.scadsphere.lang.ScadMakerWorldInspection" key="inspection.makerworld.name" bundle="messages.ScadSphereBundle"/>
         <editor.linePainter implementation="app.heckit.ide.scadsphere.lang.ScadEchoLinePainter"/>
         <codeInsight.lineMarkerProvider language="heckit.OpenSCAD" implementationClass="app.heckit.ide.scadsphere.lang.ScadModuleLineMarkerProvider"/>
         <intentionAction>
@@ -232,6 +239,12 @@ OpenSCAD itself is only needed for the preview, export and conversion.</p>
         <action id="ScadSphere.ExportAgain" class="app.heckit.ide.scadsphere.export.ExportAgainAction"/>
         <action id="ScadSphere.ExportMultiColor" class="app.heckit.ide.scadsphere.export.MultiColorExportAction"/>
         <action id="ScadSphere.ToggleCustomizer" class="app.heckit.ide.scadsphere.customizer.ToggleCustomizerAction"/>
+        <action id="ScadSphere.RenderTime" class="app.heckit.ide.scadsphere.editor.RenderTimeAction">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
+        <action id="ScadSphere.MakerWorldCheck" class="app.heckit.ide.scadsphere.lang.MakerWorldCheckAction">
+            <add-to-group group-id="EditorPopupMenu" anchor="last"/>
+        </action>
         <group id="ScadSphere.FileActions">
             <group id="ScadSphere.Export" class="app.heckit.ide.scadsphere.export.ExportGroup" popup="true"/>
             <action id="ScadSphere.OpenInOpenScad" class="app.heckit.ide.scadsphere.editor.OpenInOpenScadAction"/>

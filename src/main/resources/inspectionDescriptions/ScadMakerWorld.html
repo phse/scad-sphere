@@ -1,0 +1,22 @@
+<html>
+<body>
+Reports what MakerWorld's <b>Parametric Model Maker</b> (OpenSCAD in the browser) does not support, so that a model
+that renders in OpenSCAD also works when it is published there:
+<ul>
+<li><code>include</code>/<code>use</code> of files other than the libraries MakerWorld provides (BOSL2, UB, KeyV2,
+gridfinity-rebuilt-openscad, threads-scad, Getriebe, knurledFinishLib_v2),</li>
+<li><code>import()</code> and <code>surface()</code> of files other than the uploads <code>default.stl</code>,
+<code>default.svg</code> and <code>default.png</code>,</li>
+<li>fonts in <code>text()</code> that are not installed there,</li>
+<li>font and color parameters without <code>// font</code> or <code>// color</code> (no picker in MakerWorld; quick fix
+adds it),</li>
+<li>calls of <code>mw_plate_1()</code> … or <code>mw_assembly_view()</code>, which MakerWorld calls itself,
+and <code>// preview[…]</code> comments, which it ignores.</li>
+</ul>
+<p>Only files meant for MakerWorld are checked: those with <code>mw_plate_…</code>, <code>// font</code>,
+<code>// color</code> or <code>"default.stl"</code>, or where <b>Check for MakerWorld</b> is switched on in the editor's
+context menu.</p>
+<p>Bambu has no documentation for this. The rules come from the release posts and staff answers in the Bambu Lab
+forum and from the library and font lists MakerWorld loads itself (as of December 2026).</p>
+</body>
+</html>
