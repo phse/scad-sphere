@@ -2,6 +2,7 @@ package app.heckit.ide.scadsphere
 
 import app.heckit.ide.scadsphere.editor.PrintFixes
 import app.heckit.ide.scadsphere.editor.PrintHardware
+import app.heckit.ide.scadsphere.editor.PrintHardwareDialog
 import app.heckit.ide.scadsphere.export.SplitForPrint
 import app.heckit.ide.scadsphere.render.EchoLines
 import app.heckit.ide.scadsphere.render.ExportOptions
@@ -11,6 +12,7 @@ import app.heckit.ide.scadsphere.render.OpenScadRender
 import app.heckit.ide.scadsphere.render.PrintAnalysis
 import app.heckit.ide.scadsphere.render.RenderMessage
 import com.intellij.openapi.progress.EmptyProgressIndicator
+import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.testFramework.fixtures.BasePlatformTestCase
 import java.io.File
@@ -106,13 +108,85 @@ class PrintFeaturesTest : BasePlatformTestCase() {
         for (kind in PrintHardware.Kind.entries) {
             val choice = PrintHardware.Choice(kind, size = 3.0, length = 8.0, slot = if (kind == PrintHardware.Kind.NUT) 6.0 else 0.0)
             val call = PrintHardware.call(choice, 0.2)
-            val body = if (kind == PrintHardware.Kind.SNAP) call else "difference() { translate([-10, -10, -12]) cube([20, 20, 12]); $call }"
+            val body = if (kind == PrintHardware.Kind.CHAMFER) "$call cube(10);" else if (!kind.isCutout) call else "difference() { translate([-10, -10, -12]) cube([20, 20, 12]); $call }"
             val mesh = MeshStats.ofStl(stl(exe, body + "\n\n" + PrintHardware.module(kind), "hw-${kind.name.lowercase()}"))!!
             assertTrue("${kind.name}: ${mesh.volume}", mesh.volume > 1)
         }
         // M3-Schraubenloch mit 0,2 Spiel: 3,4 mm
         val hole = MeshStats.ofStl(stl(exe, "difference() { translate([-5, -5, -10]) cube([10, 10, 10]); screw_hole(m = 3, length = 20, clearance = 0.2); }\n" + PrintHardware.module(PrintHardware.Kind.SCREW), "hole"))!!
         assertEquals(1000 - PI * 1.7 * 1.7 * 10, hole.volume, 3.0)
+    }
+
+    fun testHingeStaysMovable() {
+        val exe = exe() ?: return
+        val hinge = PrintHardware.module(PrintHardware.Kind.HINGE)
+        fun volume(angle: Int) = MeshStats.ofStl(stl(exe, "print_in_place_hinge(length = 20, width = 12, angle = $angle);\n$hinge", "hinge$angle"))!!.volume
+        // Berührten sich die Flügel beim Klappen, wäre das gemeinsame Volumen kleiner
+        val flat = volume(0)
+        for (angle in listOf(60, 120, 180)) assertEquals("$angle°", flat, volume(angle), 0.01)
+        // Flügel einzeln: zusammen so groß wie das Scharnier, also auch flach getrennt
+        val single = listOf(1, -1).sumOf { side ->
+            MeshStats.ofStl(stl(exe, "print_in_place_hinge(length = 20, width = 12);\n" + hinge.replace(if (side > 0) "leaf(-1);" else "    leaf(1);", if (side > 0) "cube(0);" else ""), "leaf$side"))!!.volume
+        }
+        assertEquals(flat, single, 0.01)
+    }
+
+    fun testLidFitsTheBox() {
+        val exe = exe() ?: return
+        val module = PrintHardware.module(PrintHardware.Kind.BOX)
+        for (radius in listOf(0, 4, 100)) {
+            fun volume(part: String) = MeshStats.ofStl(stl(exe, "box_with_lid(radius = $radius, part = \"$part\");\n$module", "box$radius$part"))!!.volume
+            // Geschlossen überschneidet sich nichts
+            assertEquals("radius $radius", volume("box") + volume("lid"), volume("closed"), 0.05)
+        }
+    }
+
+    fun testChamferOnlyAtTheBottom() {
+        val exe = exe() ?: return
+        val module = PrintHardware.module(PrintHardware.Kind.CHAMFER)
+        fun slice(from: Double, height: Double, name: String) =
+            MeshStats.ofStl(stl(exe, "intersection() { elephant_foot_chamfer(size = 0.4) cube(20); translate([-5, -5, $from]) cube([40, 40, $height]); }\n$module", name))!!.volume
+        assertEquals(19.2 * 19.2 * 0.05, slice(0.0, 0.05, "bottom"), 0.01)
+        assertEquals(400 * 10.0, slice(1.0, 10.0, "above"), 0.01)
+    }
+
+    fun testDialogValuesPerKind() {
+        val dialog = PrintHardwareDialog(project)
+        try {
+            fun call(kind: PrintHardware.Kind): String {
+                dialog.kind.selectedItem = kind
+                return PrintHardware.call(dialog.choice(), dialog.clearance)
+            }
+            assertEquals("print_in_place_hinge(length = 40, width = 20, thickness = 3, clearance = 0.4);", call(PrintHardware.Kind.HINGE))
+            assertEquals("living_hinge(length = 40, width = 12, thickness = 2, film = 0.4);", call(PrintHardware.Kind.LIVING_HINGE))
+            assertEquals("box_with_lid(inner = [60, 40, 25], radius = 4, wall = 2, clearance = 0.2);", call(PrintHardware.Kind.BOX))
+            assertEquals("elephant_foot_chamfer(size = 0.4)", call(PrintHardware.Kind.CHAMFER))
+            assertEquals("snap_hook(length = 10, width = 5, thickness = 1.5, overhang = 1);", call(PrintHardware.Kind.SNAP))
+            assertEquals("screw_hole(m = 3, length = 10, clearance = 0.2);", call(PrintHardware.Kind.SCREW))
+        } finally {
+            Disposer.dispose(dialog.disposable)
+        }
+    }
+
+    fun testInsertAtTheEndOfTheFile() {
+        for (text in listOf("", "a = 1;\n", "a = 1;\n\n")) {
+            myFixture.configureByText("part.scad", "$text<caret>")
+            PrintHardware.insert(project, myFixture.editor, PrintHardware.Choice(PrintHardware.Kind.LIVING_HINGE), 0.2)
+            val result = myFixture.editor.document.text
+            assertTrue(result, result.startsWith("${text}living_hinge(length = 10, width = 5, thickness = 1.5, film = 0.4);\n\n// Living hinge"))
+        }
+    }
+
+    fun testInsertChamferBeforeTheStatement() {
+        fun insert(text: String): String {
+            myFixture.configureByText("part.scad", text)
+            PrintHardware.insert(project, myFixture.editor, PrintHardware.Choice(PrintHardware.Kind.CHAMFER), 0.2)
+            return myFixture.editor.document.text.substringBefore("\n\n// 45°")
+        }
+        assertEquals("elephant_foot_chamfer(size = 0.4) translate([1, 0, 0]) cube(5);", insert("translate([1, 0, 0]) cu<caret>be(5);"))
+        assertEquals("union() {\n    elephant_foot_chamfer(size = 0.4) cube(5);\n}", insert("union() {\n    cube(5);<caret>\n}"))
+        assertEquals("a = 1;\nelephant_foot_chamfer(size = 0.4) {\n    \n}", insert("a = 1;<caret>"))
+        assertEquals("elephant_foot_chamfer(size = 0.4) {\n    \n}", insert("<caret>"))
     }
 
     fun testTransformPrefix() {

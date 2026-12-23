@@ -165,6 +165,18 @@ notification at the end names the part with most of the time and offers *Measure
 | `cust` | Customizer group with a described slider parameter |
 | `hid` | `/* [Hidden] */` with `$fn` |
 
+## Fonts
+
+Completion in `font = "…"` lists the installed fonts with a preview, upper and lower case don't matter and words may be
+typed in any part of the name (`hel bold`).
+
+| Where | Offered |
+| --- | --- |
+| `text()`, `textmetrics()`, `fontmetrics()`, parameters and variables called `font`, `label_font`, … or used as a font | `Family` and `Family:style=Style`, from the folders OpenSCAD searches (`openscad --info`) and its bundled Liberation fonts |
+| Files meant for MakerWorld | the fonts MakerWorld has |
+
+OpenSCAD takes another font or style without a message when a name does not match.
+
 ## Print hardware
 
 *Code | Generate… | Print Hardware…* (⌘N / Alt+Insert) in a `.scad` file inserts the call at the caret (on a line of
@@ -178,6 +190,10 @@ downwards and are 1 mm longer upwards, so they cut cleanly through the surface; 
 | Heat-set insert | `heat_insert_hole(m)` | M2 3.2 × 4, M2.5 3.6 × 5.7, M3 4 × 5.7, M4 5.6 × 8.1, M5 6.4 × 9.5, M6 8 × 12.7, M8 9.6 × 12.7 mm, 1 mm deeper; no clearance (the insert is melted in) |
 | Magnet pocket | `magnet_pocket(d, h, clearance)` | d + 2 × clearance, h + clearance deep |
 | Snap-fit hook | `snap_hook(length, width, thickness, overhang)` | beam along +Z, hook at the top towards +X, sloped on top; added to the part |
+| Hinge printed in one piece | `print_in_place_hinge(length, width, thickness, clearance, angle)` | `width` = one leaf from the axis; clearance 0.4 mm by default (not remembered); at least 6 mm thick at the axis; `angle` 0–180 shows it folded |
+| Living hinge | `living_hinge(length, width, thickness, film)` | film 0.4 mm, 2 × thickness wide, folds upwards by 180° |
+| Chamfer against elephant's foot | `elephant_foot_chamfer(size) part();` | 45°, 0.4 mm by default, in steps of 0.1 mm; the part has to stand on z = 0; also in holes |
+| Box with lid | `box_with_lid(inner, radius, wall, clearance, part)` | `inner` = usable size below the lid, rim of the lid 5 mm; `part` = `"both"`, `"box"`, `"lid"` or `"closed"` |
 
 ## Open in Slicer
 

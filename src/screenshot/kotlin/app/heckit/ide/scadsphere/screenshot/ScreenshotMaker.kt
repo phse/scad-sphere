@@ -28,7 +28,7 @@ import javax.swing.JFrame
  * Erzeugt Screenshots in der Sandbox-IDE (./gradlew runIde -Pscreenshots=...). Zeichnet den Frame selbst in ein
  * Bild, braucht also keine Bildschirmaufnahme-Rechte. Welche Dateien, steht in marketplace/screenshots.txt
  * (bzw. `screenshots.txt` im Projekt bei -PscreenshotProject), je Zeile
- * `bildname: pfad [dark] [preview|editor] [messages] [nocustomizer] [customizerbottom] [set:name=wert …] [export:stl] [section:x:0.5[:flip]] [measure:[angle:|diameter:|hole:|area:]x,y,z;x,y,z] [up:y] [select:teil] [transform] [caret:text] [module:name] [print] [view:below] [keep] [dimensions] [split] [rendertime] [problems]` (`set:` ändert
+ * `bildname: pfad [dark] [preview|editor] [messages] [nocustomizer] [customizerbottom] [set:name=wert …] [export:stl] [section:x:0.5[:flip]] [measure:[angle:|diameter:|hole:|area:]x,y,z;x,y,z] [up:y] [select:teil] [transform] [caret:text] [module:name] [print] [view:below] [keep] [dimensions] [split] [rendertime] [problems] [complete:text]` (`set:` ändert
  * Customizer-Werte, `keep` behält die Messung, `dimensions` zeigt die Maße, `split` teilt am Schnitt und nimmt die erzeugte
  * Datei auf, `export:` nimmt zusätzlich den Export-Dialog für das Format auf, als `bildname-dialog.png`).
  * Ist nur in Builds mit -Pscreenshots enthalten.
@@ -212,6 +212,18 @@ object ScreenshotMaker {
                 }
                 Thread.sleep(1500)
             }
+            // complete:text öffnet die Vervollständigung hinter dem ersten Vorkommen von text (`_` steht für ein Leerzeichen)
+            words.firstOrNull { it.startsWith("complete:") }?.removePrefix("complete:")?.replace('_', ' ')?.let { needle ->
+                edt {
+                    val editor = FileEditorManager.getInstance(project).getEditors(file).filterIsInstance<ScadSplitEditor>().first().textEditor.editor
+                    editor.caretModel.moveToOffset(editor.document.text.indexOf(needle) + needle.length)
+                    editor.contentComponent.requestFocusInWindow()
+                    com.intellij.codeInsight.completion.CodeCompletionHandlerBase(com.intellij.codeInsight.completion.CompletionType.BASIC).invokeCompletion(project, editor)
+                }
+                Thread.sleep(5000)
+                val lookup = edt { com.intellij.codeInsight.lookup.LookupManager.getInstance(project).activeLookup }
+                log.warn("SCAD Sphere: completion ${if (lookup == null) "not shown" else "with ${lookup.items.size} items"}")
+            }
             // problems: Problems-Fenster mit den Meldungen der Datei
             if ("problems" in words) {
                 edt { ToolWindowManager.getInstance(project).getToolWindow("Problems View")?.show() }
@@ -227,7 +239,7 @@ object ScreenshotMaker {
                     .getNotificationsOfType(com.intellij.notification.Notification::class.java, project).forEach { it.expire() }
             }
             Thread.sleep(500)
-            shot(frame.rootPane, File(out, "$name.png"))
+            shot(frame.rootPane, File(out, "$name.png"), edt { com.intellij.codeInsight.lookup.LookupManager.getInstance(project).activeLookup as? com.intellij.codeInsight.lookup.impl.LookupImpl }?.component)
             // Maße sind eine gespeicherte Ansichtsoption - für die folgenden Bilder wieder aus
             if ("dimensions" in words) edt { invokeViewer(project, file, "setDimensions", false) }
             words.firstOrNull { it.startsWith("export:") }?.let { word ->
@@ -272,11 +284,18 @@ object ScreenshotMaker {
         laf.updateUI()
     }
 
-    private fun shot(root: javax.swing.JRootPane, file: File) = edt {
+    /** [popup]: Liste in einem eigenen Fenster, wird an ihrer Stelle über das Frame-Bild gemalt. */
+    private fun shot(root: javax.swing.JRootPane, file: File, popup: javax.swing.JComponent? = null) = edt {
         val image = BufferedImage((root.width * SCALE).toInt(), (root.height * SCALE).toInt(), BufferedImage.TYPE_INT_ARGB)
         val g = image.createGraphics()
         g.scale(SCALE, SCALE)
         root.paint(g)
+        if (popup != null && popup.isShowing && popup.rootPane != root) {
+            val origin = root.locationOnScreen
+            val place = popup.locationOnScreen
+            g.translate(place.x - origin.x, place.y - origin.y)
+            popup.paint(g)
+        }
         g.dispose()
         ImageIO.write(image, "png", file)
     }

@@ -27,6 +27,7 @@ import com.intellij.util.ProcessingContext
 class ScadCompletionContributor : CompletionContributor() {
     init {
         extend(CompletionType.BASIC, PlatformPatterns.psiElement(ScadTypes.IDENTIFIER).withLanguage(ScadLanguage), ScadCompletionProvider())
+        extend(CompletionType.BASIC, PlatformPatterns.psiElement(ScadTypes.STRING).withLanguage(ScadLanguage), ScadFontCompletionProvider())
     }
 }
 

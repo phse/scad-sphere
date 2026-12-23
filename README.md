@@ -61,9 +61,14 @@ loop or `let` it lives in).
   values; a module called several times shows its different values. Plain numbers, strings and lists of them, function
   literals and assignments in loops or other blocks stay without (loops could run thousands of times). For the preview run
   each of these assignments gets `echo("@@scadsphere=<line>", name);` behind its semicolon on the same line.
+- **Fonts for `text()`**: completion in `font = "…"` (also the third argument, variables and parameters called `font`,
+  `label_font`, … or used as a font) lists the installed fonts and their styles with a preview. The names are read from
+  the font files in the folders OpenSCAD searches (`openscad --info`) plus its bundled Liberation fonts, because OpenSCAD
+  silently falls back to another font or style when a name does not match. Files meant for MakerWorld get its fonts.
 - **Print hardware** (*Code | Generate… | Print Hardware…*, ⌘N / Alt+Insert): screw hole M2–M8 (also countersunk,
-  DIN 7991), nut trap (ISO 4032, optionally with a slot to the side), hole for a heat-set insert, magnet pocket and
-  snap-fit hook. Inserts the call at the caret and the module once at the end of the file, without a library. Holes and
+  DIN 7991), nut trap (ISO 4032, optionally with a slot to the side), hole for a heat-set insert, magnet pocket,
+  snap-fit hook, hinge printed in one piece, living hinge, chamfer against elephant's foot (goes before the part in the
+  line of the caret) and box with lid. Inserts the call at the caret and the module once at the end of the file, without a library. Holes and
   pockets reach from z = 0 downwards (move them to the surface, subtract them with `difference()`); the clearance is
   added to every pocket and remembered.
 - **Render time per line** (*Measure Render Time* in the editor context menu and the preview toolbar): renders the
@@ -395,6 +400,7 @@ project with its own `screenshots.txt`.
 | `web/src/printTools.js` | Spots starting in mid-air, scoring print orientations, cuts for the print bed |
 | `render/EchoLines.kt` | Line marks for `echo` and the values of assignments in the preview run |
 | `render/PrintAnalysis.kt` | Print check and cross-sections without the viewer (MCP tools): the same algorithms as the viewer in Kotlin |
+| `lang/ScadFonts.kt`, `lang/ScadFontCompletion.kt` | Names from the font files, completion with preview in `font = "…"` |
 | `editor/PrintHardware.kt`, `editor/PrintFixes.kt` | *Print Hardware…*; support pillars and print orientation written into the `.scad` |
 | `mcp/ScadToolset.kt` | MCP tools `scad_render`, `scad_parameters`, `scad_export`, `scad_print_check`, `scad_section`, `scad_view`, `scad_render_time` |
 | `render/RenderProfile.kt`, `RenderTimes.kt`, `editor/RenderTimeAction.kt` | *Measure Render Time*: plan from the PSI, runs with `*` on the siblings, times per line |

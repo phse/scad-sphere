@@ -7,7 +7,8 @@
 <p>
   <b>OpenSCAD</b> support for <b>3D printing</b> that stays out of the way: highlighting, navigation and refactoring for <b>.scad</b> files,
   a live <b>3D preview</b> rendered with your installed OpenSCAD, a <b>Customizer</b> for the parameters, export to every format
-  OpenSCAD writes, a viewer and light <b>mesh editor</b> for <b>.stl</b>, <b>.3mf</b>, <b>.obj</b>, <b>.off</b> and <b>.amf</b> files,
+  OpenSCAD writes, a <b>3D model viewer</b> and light <b>mesh editor</b> for <b>.stl</b>, <b>.3mf</b>, <b>.obj</b>, <b>.gltf/.glb</b>,
+  <b>.ply</b>, .off and .amf files (<b>STL viewer</b> with measuring and section view),
   and <b>MCP tools</b> that let an AI assistant render a model and look at the result.
   Gets your models ready for the 3D printer: print check, splitting into printable parts, and multi-color models handed to
   Bambu Studio, OrcaSlicer, PrusaSlicer or UltiMaker Cura. Works with BOSL2 and NopSCADlib.
@@ -19,6 +20,7 @@
   <li>Go to declaration, find usages, rename and highlighting of usages - also across <code>include</code> and <code>use</code>,
       with the library folders OpenSCAD uses (<code>OPENSCADPATH</code>, the user library folder, own folders).</li>
   <li>Completion of modules, functions, variables, parameter names and library paths; parameter info and parameter name hints.</li>
+  <li>Completion of the installed <b>fonts</b> for <code>text()</code> with a preview, or of MakerWorld's fonts in files meant for it.</li>
   <li>Go to Symbol for modules and functions across the project and the library folders.</li>
   <li>A missing library (BOSL2, NopSCADlib, Round-Anything, ...) is downloaded from GitHub with a quick fix.</li>
   <li>Color swatches next to <code>color()</code> with a color picker; live templates for modules, functions, <code>difference()</code> and Customizer groups.</li>
@@ -26,8 +28,8 @@
       <code>include</code>/<code>use</code> files are marked while you type.</li>
   <li><code>echo</code> output and the values of computed assignments at the end of their line, like inline values in a debugger
       (<code>spacing = (length - 70) / (hooks - 1)</code> → <code>= 34</code>, with the Customizer values).</li>
-  <li><b>Print hardware</b> from Generate: screw holes (also countersunk), nut traps, holes for heat-set inserts, magnet pockets
-      and snap-fit hooks as modules of their own, with one clearance setting.</li>
+  <li><b>Print hardware</b> from Generate: screw holes (also countersunk), nut traps, holes for heat-set inserts, magnet pockets,
+      snap-fit hooks, print-in-place and living hinges, a chamfer against elephant's foot and a box with lid as modules of their own, with one clearance setting.</li>
   <li>Inspections: unused parameters and variables, variables assigned twice, unused <code>use</code>, missing arguments,
       deprecated modules and arguments (<code>assign</code>, <code>child</code>, <code>import_stl</code>, ...).
       Quick fixes and intentions: create an unknown module or function, inline a variable, extract a module, toggle <code>#</code>,
@@ -171,6 +173,8 @@ OpenSCAD itself is only needed for the preview, export and conversion.</p>
         <lang.formatter language="heckit.OpenSCAD" implementationClass="app.heckit.ide.scadsphere.lang.ScadFormattingModelBuilder"/>
         <langCodeStyleSettingsProvider implementation="app.heckit.ide.scadsphere.lang.ScadCodeStyleSettingsProvider"/>
         <completion.contributor language="heckit.OpenSCAD" implementationClass="app.heckit.ide.scadsphere.lang.ScadCompletionContributor"/>
+        <lookup.charFilter implementation="app.heckit.ide.scadsphere.lang.ScadFontCharFilter"/>
+        <typedHandler implementation="app.heckit.ide.scadsphere.lang.ScadFontTypedHandler"/>
         <codeInsight.parameterInfo language="heckit.OpenSCAD" implementationClass="app.heckit.ide.scadsphere.lang.ScadParameterInfoHandler"/>
         <lang.elementManipulator forClass="app.heckit.ide.scadsphere.psi.ScadImportStatement"
                                  implementationClass="app.heckit.ide.scadsphere.psi.ScadImportManipulator"/>

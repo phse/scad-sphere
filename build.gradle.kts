@@ -96,6 +96,17 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>1.11.0</h3>
+            <ul>
+              <li>Fonts for <code>text()</code>: completion of the installed fonts and their styles in <code>font = "..."</code>,
+                  each with a small preview, with the names OpenSCAD knows them by. In files meant for MakerWorld the fonts
+                  MakerWorld has.</li>
+              <li>Print Hardware… (Generate, ⌘N / Alt+Insert): hinge printed in one piece, living hinge, chamfer against
+                  elephant's foot around an existing part, and a box with lid.</li>
+              <li>Fix: Print Hardware… in an empty last line of a file put the call and the module on the same line.</li>
+              <li>Fix: for some .obj files the 3D view did not follow changes in the <code>.mtl</code>, and color changes could
+                  not be undone in the view, until the file was reopened.</li>
+            </ul>
             <h3>1.10.0</h3>
             <ul>
               <li>New name: SCAD Sphere for OpenSCAD (same plugin, updates continue).</li>

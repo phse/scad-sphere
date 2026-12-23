@@ -70,6 +70,16 @@ class ModelFileEditor(private val project: Project, private val file: VirtualFil
     @Volatile
     private var disposed = false
 
+    // Vor dem init-Block: der lädt schon im Hintergrund, spätere Startwerte würden das Ergebnis wieder überschreiben
+    /** Materialdateien der OBJ (beim letzten Laden ermittelt). */
+    @Volatile
+    private var materialFiles: Set<String> = emptySet()
+
+    @Volatile
+    private var currentPalette: Palette? = null
+
+    private val reloadAlarm = Alarm(Alarm.ThreadToUse.POOLED_THREAD, this)
+
     init {
         val toolbar = ActionManager.getInstance().createActionToolbar(
             "ScadSphereModel", ActionManager.getInstance().getAction("ScadSphere.ModelToolbar") as ActionGroup, true,
@@ -115,15 +125,6 @@ class ModelFileEditor(private val project: Project, private val file: VirtualFil
             }
         }, this)
     }
-
-    /** Materialdateien der OBJ (beim letzten Laden ermittelt). */
-    @Volatile
-    private var materialFiles: Set<String> = emptySet()
-
-    @Volatile
-    private var currentPalette: Palette? = null
-
-    private val reloadAlarm = Alarm(Alarm.ThreadToUse.POOLED_THREAD, this)
 
     private fun isMaterialFile(candidate: VirtualFile) = candidate.path in materialFiles
 

@@ -43,11 +43,13 @@ object MakerWorld {
     /** Hochgeladene Dateien heißen in MakerWorld immer so. */
     val UPLOADS = setOf("default.stl", "default.svg", "default.png")
 
-    private val fonts: Set<String> by lazy {
+    /** Schriften in MakerWorlds Schreibweise (`Asap`, `Asap:style=Bold`). */
+    val fontNames: List<String> by lazy {
         MakerWorld::class.java.getResourceAsStream("/makerworld/fonts.txt")?.bufferedReader()?.useLines { lines ->
-            lines.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.map(::normalizeFont).toSet()
+            lines.map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
         }.orEmpty()
     }
+    private val fonts: Set<String> by lazy { fontNames.map(::normalizeFont).toSet() }
     private val families: Set<String> by lazy { fonts.map { it.substringBefore(':') }.toSet() }
 
     private fun normalizeFont(name: String) = name.split(':').joinToString(":") { it.trim().replace(Regex("\\s+"), " ") }.lowercase()

@@ -104,6 +104,11 @@ object OpenScad {
         Regex("""version\s+(\S+)""").find(output.stderr + output.stdout)?.groupValues?.get(1)
     }.getOrNull()?.also { versions[exe] = it }
 
+    /** Ausgabe von `--info` (Version, Schriftordner, Grafik); leer, wenn der Lauf scheitert. Nicht auf dem EDT aufrufen. */
+    fun info(exe: String): String = runCatching {
+        CapturingProcessHandler(GeneralCommandLine(exe, "--info")).runProcess(10_000).let { it.stdout + "\n" + it.stderr }
+    }.getOrDefault("")
+
     private val features = ConcurrentHashMap<String, OpenScadFeatures>()
 
     /**
