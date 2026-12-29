@@ -57,7 +57,7 @@ try {
   empty.textContent = labels.noWebGl || 'WebGL is not available.'
   empty.hidden = false
   const noop = () => {}
-  window.scadSphere = { load: noop, setTools: noop, setTheme: noop, setStatus: noop, showEmpty: noop, setMessages: noop, expandMessages: noop, fit: noop, snapshot: noop, state: noop, setBed: noop, setAnimation: noop, setPalette: noop, previewColor: noop }
+  window.scadSphere = { setFaceTextEnabled: noop, clearFaceText: noop, load: noop, setTools: noop, setTheme: noop, setStatus: noop, showEmpty: noop, setMessages: noop, expandMessages: noop, fit: noop, snapshot: noop, state: noop, setBed: noop, setAnimation: noop, setPalette: noop, previewColor: noop }
   host.send({ type: 'error', message: String(error) })
   host.send({ type: 'ready' })
   throw error
@@ -569,6 +569,7 @@ function setModel(object, keepCamera) {
   if (settings.edges) buildEdges()
   updateInfo()
   clearMeasure()
+  clearFaceText()
   buildDimensions()
   updateSectionRange()
   applySection()
@@ -857,6 +858,7 @@ const icons = {
   pin: '<path d="M6 2h4l-.6 4 2.1 2.2H4.5L6.6 6z"/><path d="M8 8.2V14"/>',
   trash: '<path d="M2.5 4.5h11M6.5 4.5V2.8h3v1.7M4 4.5l.7 8.7h6.6l.7-8.7M6.8 7v4M9.2 7v4"/>',
   unpin: '<path d="M6 2h4l-.6 4 2.1 2.2H4.5L6.6 6z"/><path d="M8 8.2V14M2.5 2.5l11 11"/>',
+  faceText: '<path d="M1.5 12.5l3-9h10l-3 9z"/><path d="M6.6 6h5M9.1 6l-1.4 4.2"/>',
   turntable: '<ellipse cx="8" cy="11" rx="6" ry="2.2"/><path d="M8 2.5v6M5.5 5h5"/><path d="M12.6 9.2l1.4 1.8-2 .6"/>',
   film: '<rect x="2" y="3" width="12" height="10" rx="1"/><path d="M5 3v10M11 3v10M2 6h3M2 10h3M11 6h3M11 10h3"/>',
   colors: '<circle cx="5.9" cy="6" r="3.4"/><circle cx="10.1" cy="6" r="3.4"/><circle cx="8" cy="9.8" r="3.4"/>',
@@ -925,6 +927,7 @@ function setUp(axis) {
   if (settings.edges) buildEdges()
   updateInfo()
   clearMeasure()
+  clearFaceText()
   clearKept()
   buildDimensions()
   updateSectionRange()
@@ -986,6 +989,7 @@ function toolbarEntries() {
       { name: 'transform', action: toggleTransform, isOn: () => transformOpen, enabled: () => hasModel, keep: 4.5 },
     ] : []),
     { name: 'section', action: toggleSection, isOn: () => section.on, enabled: () => hasModel, keep: 2 },
+    ...(faceText.enabled ? [{ name: 'faceText', action: () => setFaceText(!faceText.on), isOn: () => faceText.on, enabled: () => hasModel && !modelIsFlat(), keep: 2.2 }] : []),
     { name: 'print', action: togglePrint, isOn: () => print.on, enabled: () => hasModel && !modelIsFlat(), keep: 2.5 },
     { name: 'image', items: imageItems, enabled: () => hasModel && !recording, keep: 0 },
     ...(tools ? [
@@ -1452,6 +1456,7 @@ function updateMeasureHint() {
 function toggleMeasure() {
   measure.on = !measure.on
   if (measure.on && layFlat.on) setLayFlat(false)
+  if (measure.on && faceText.on) setFaceText(false)
   if (!measure.on) clearMeasure()
   requestRender()
   renderer.domElement.style.cursor = measure.on ? 'crosshair' : ''
@@ -1594,11 +1599,14 @@ function updateMeasureLabel() {
     anchor = b.clone()
   } else if (measure.mode === 'area' && measure.area) {
     const area = measure.area
-    text = area.size < 100 ? `${number(area.size)} mm²` : `${area.size >= 1e6 ? number(area.size / 1e6) + ' m²' : number(area.size / 100) + ' cm²'}`
+    const square = (size) => size < 100 ? `${number(size)} mm²` : size >= 1e6 ? `${number(size / 1e6)} m²` : `${number(size / 100)} cm²`
+    text = square(area.size)
     const parts = [`${labels['measure.perimeter'] || 'perimeter'} ${number(area.perimeter)} mm`]
     if (area.count > 1) parts.push((labels['measure.areaCount'] || '{0} faces').replace('{0}', String(area.count)))
     else if (area.kind) parts.unshift(area.kind)
     detail = parts.join(' · ')
+    // Löcher, Gravur oder erhabener Text in der Fläche: dazu die Werte des ganzen Umrisses
+    if (area.outline) detail += `\n${labels['measure.outline'] || 'whole outline'} ${square(area.outline.size)} · ${labels['measure.perimeter'] || 'perimeter'} ${number(area.outline.perimeter)} mm`
     anchor = area.anchor.clone()
   } else if (measure.mode === 'hole' && measure.hole) {
     const hole = measure.hole
@@ -2613,34 +2621,41 @@ function pickHit(event) {
 }
 
 /**
- * Fläche messen: eine ebene Fläche (Nachbarn mit gleicher Normale) oder, wenn die angeklickte Wand rund ist, die ganze
- * Mantelfläche (Zylinder, Kegel, Kugel, Torus). Mit Shift kommen weitere Flächen dazu bzw. fallen wieder weg. Umfang:
- * alle Kanten am Rand der Auswahl.
+ * Ist die ebene Fläche [plane] eine echte Fläche und nicht nur ein Streifen einer runden Wand? Die Streifen einer Rundung
+ * sind etwa gleich groß und haben auf beiden Seiten einen Nachbarn; geht eine Seite glatt in eine Rundung über (Box mit
+ * runden Ecken), ist sie deutlich größer als der Streifen daneben. [maxBend]: Grad bis zum Nachbarn, ab denen es eine
+ * Kante ist.
  */
-function pickArea(hit, add) {
-  if (hit.faceIndex == null) return
-  const net = holeNet()
-  const offset = net.offsets.get(hit.object)
-  if (offset === undefined) return
-  const start = offset + hit.faceIndex
-  const wall = fitWall(net, start, hit.point)
-  const faces = wall.hole?.faces?.size > wall.plane.size ? wall.hole.faces : wall.plane
-  const kind = faces === wall.plane ? (labels['measure.planar'] || 'flat face')
-    : ({ cylinder: labels['measure.cylinderWall'] || 'cylinder wall', cone: labels['measure.coneWall'] || 'cone wall', sphere: labels['measure.sphereWall'] || 'sphere surface', torus: labels['measure.torusWall'] || 'torus surface' })[wall.hole.type]
-  let selected = new Set(faces)
-  let count = 1
-  const previous = measure.area
-  if (add && previous && previous.net === net) {
-    selected = new Set(previous.faces)
-    // Schon gewählt: wieder herausnehmen
-    if (selected.has(start)) for (const t of faces) selected.delete(t)
-    else for (const t of faces) selected.add(t)
-    count = previous.count + (previous.faces.has(start) ? -1 : 1)
-    if (selected.size === 0) return clearMeasure()
+function isFlatSide(net, plane, maxBend) {
+  const { corners, edges, normal } = net
+  const cosBend = Math.cos(maxBend * Math.PI / 180)
+  const cosPlane = Math.cos(0.5 * Math.PI / 180)
+  const bend = (a, b) => Math.abs(normal(a).clone().normalize().dot(normal(b).clone().normalize()))
+  const neighbors = (t) => [0, 1, 2].flatMap((k) => edges.get(edgeKey(corners[t * 3 + k], corners[t * 3 + (k + 1) % 3])) || [])
+    .filter((other) => normal(other).lengthSq() > 0)
+  const size = (faces) => { let sum = 0; for (const t of faces) sum += normal(t).length() / 2; return sum }
+  const own = size(plane)
+  const seen = new Set(plane)
+  let similar = 0
+  for (const t of plane) {
+    for (const other of neighbors(t)) {
+      if (seen.has(other) || bend(t, other) < cosBend) continue
+      const strip = new Set([other])
+      const queue = [other]
+      while (queue.length && strip.size < HOLE_MAX_FACES) {
+        const next = queue.shift()
+        for (const n of neighbors(next)) if (!strip.has(n) && !plane.has(n) && bend(next, n) >= cosPlane) { strip.add(n); queue.push(n) }
+      }
+      for (const n of strip) seen.add(n)
+      if (size(strip) * 1.5 > own && ++similar === 2) return false
+    }
   }
-  const { points, corners, edges, normal } = net
-  let size = 0
-  for (const t of selected) size += normal(t).length() / 2
+  return true
+}
+
+/** Hervorhebung der Dreiecke [selected]: gefüllt mit Rand; dazu die Randkanten (sechs Zahlen je Kante) und der Umfang. */
+function faceMarker(net, selected) {
+  const { points, corners, edges } = net
   let perimeter = 0
   const boundary = []
   for (const t of selected) {
@@ -2652,10 +2667,6 @@ function pickArea(hit, add) {
         boundary.push(points[a].x, points[a].y, points[a].z, points[b].x, points[b].y, points[b].z)
       }
     }
-  }
-  if (measure.marker) {
-    scene.remove(measure.marker)
-    measure.marker.traverse((child) => { child.geometry?.dispose(); child.material?.dispose() })
   }
   const color = theme.active || '#3574f0'
   const positions = []
@@ -2669,9 +2680,100 @@ function pickArea(hit, add) {
     lines.setAttribute('position', new Float32BufferAttribute(boundary, 3))
     group.add(new LineSegments(lines, new LineBasicMaterial({ color })))
   }
+  return { group, boundary, perimeter }
+}
+
+/**
+ * Fläche und Umfang des äußeren Umrisses der ebenen Fläche [plane], also samt Löchern, Gravur oder aufgesetztem Text darin.
+ * null, wenn nichts ausgespart ist oder sich die Ränder nicht zu geschlossenen Linien verbinden lassen.
+ */
+function outerOutline(net, plane) {
+  const { points, corners, edges, normal } = net
+  const up = new Vector3()
+  for (const t of plane) up.add(normal(t))
+  up.normalize()
+  // Randkanten in Umlaufrichtung der Dreiecke: So läuft der äußere Rand andersherum als die Ränder der Löcher
+  const next = new Map()
+  for (const t of plane) {
+    for (let k = 0; k < 3; k++) {
+      const a = corners[t * 3 + k], b = corners[t * 3 + (k + 1) % 3]
+      if ((edges.get(edgeKey(a, b)) || []).filter((other) => plane.has(other)).length !== 1) continue
+      if (next.has(a)) next.get(a).push(b)
+      else next.set(a, [b])
+    }
+  }
+  const outer = { size: 0, perimeter: 0 }
+  let holes = 0
+  const cross = new Vector3()
+  const close = (loop) => {
+    const origin = points[loop[0]]
+    let size = 0
+    let length = 0
+    for (let i = 0; i < loop.length; i++) {
+      const p = points[loop[i]], q = points[loop[(i + 1) % loop.length]]
+      size += cross.crossVectors(p.clone().sub(origin), q.clone().sub(origin)).dot(up) / 2
+      length += p.distanceTo(q)
+    }
+    if (size > 0) { outer.size += size; outer.perimeter += length } else if (size < -1e-6) holes++
+  }
+  for (const [start, targets] of next) {
+    while (targets.length) {
+      const path = [start]
+      const at = new Map([[start, 0]])
+      while (path.length) {
+        const following = next.get(path[path.length - 1])?.pop()
+        if (following === undefined) return null
+        const seen = at.get(following)
+        if (seen === undefined) { at.set(following, path.length); path.push(following); continue }
+        // Schleife geschlossen; berühren sich zwei Ränder in einem Punkt, geht es davor weiter
+        const loop = path.splice(seen)
+        for (const point of loop) at.delete(point)
+        close(loop)
+        if (path.length) { at.set(following, path.length); path.push(following) }
+      }
+    }
+  }
+  return holes && outer.size > 0 ? outer : null
+}
+
+/**
+ * Fläche messen: eine ebene Fläche (Nachbarn mit gleicher Normale) oder, wenn die angeklickte Wand rund ist, die ganze
+ * Mantelfläche (Zylinder, Kegel, Kugel, Torus). Mit Shift kommen weitere Flächen dazu bzw. fallen wieder weg. Umfang:
+ * alle Kanten am Rand der Auswahl.
+ */
+function pickArea(hit, add) {
+  if (hit.faceIndex == null) return
+  const net = holeNet()
+  const offset = net.offsets.get(hit.object)
+  if (offset === undefined) return
+  const start = offset + hit.faceIndex
+  const wall = fitWall(net, start, hit.point)
+  const faces = wall.hole?.faces?.size > wall.plane.size && !isFlatSide(net, wall.plane, HOLE_MAX_BEND) ? wall.hole.faces : wall.plane
+  const kind = faces === wall.plane ? (labels['measure.planar'] || 'flat face')
+    : ({ cylinder: labels['measure.cylinderWall'] || 'cylinder wall', cone: labels['measure.coneWall'] || 'cone wall', sphere: labels['measure.sphereWall'] || 'sphere surface', torus: labels['measure.torusWall'] || 'torus surface' })[wall.hole.type]
+  let selected = new Set(faces)
+  let count = 1
+  const previous = measure.area
+  if (add && previous && previous.net === net) {
+    selected = new Set(previous.faces)
+    // Schon gewählt: wieder herausnehmen
+    if (selected.has(start)) for (const t of faces) selected.delete(t)
+    else for (const t of faces) selected.add(t)
+    count = previous.count + (previous.faces.has(start) ? -1 : 1)
+    if (selected.size === 0) return clearMeasure()
+  }
+  const { normal } = net
+  let size = 0
+  for (const t of selected) size += normal(t).length() / 2
+  if (measure.marker) {
+    scene.remove(measure.marker)
+    measure.marker.traverse((child) => { child.geometry?.dispose(); child.material?.dispose() })
+  }
+  const { group, perimeter } = faceMarker(net, selected)
   measure.marker = group
   scene.add(group)
-  measure.area = { net, faces: selected, size, perimeter, count: Math.max(count, 1), kind: count <= 1 ? kind : null, anchor: hit.point.clone() }
+  const outline = count <= 1 && faces === wall.plane && selected.size === faces.size ? outerOutline(net, selected) : null
+  measure.area = { net, faces: selected, size, perimeter, outline, count: Math.max(count, 1), kind: count <= 1 ? kind : null, anchor: hit.point.clone() }
   measure.points = [hit.point.clone()]
   updateMeasureLabel()
   requestRender()
@@ -2732,6 +2834,12 @@ function showHole(hole) {
 let pointerDown = null
 renderer.domElement.addEventListener('pointerdown', (event) => { pointerDown = { x: event.clientX, y: event.clientY } })
 renderer.domElement.addEventListener('pointerup', (event) => {
+  if (faceText.on && pointerDown && event.button === 0) {
+    const moved = Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y)
+    pointerDown = null
+    if (moved <= 4) pickTextFace(pickHit(event))
+    return
+  }
   if (layFlat.on && pointerDown && event.button === 0) {
     const moved = Math.hypot(event.clientX - pointerDown.x, event.clientY - pointerDown.y)
     pointerDown = null
@@ -2783,6 +2891,7 @@ document.addEventListener('keydown', (event) => {
 })
 document.addEventListener('keydown', (event) => {
   if (event.key !== 'Escape') return
+  if (faceText.on) return setFaceText(false)
   if (layFlat.on) return setLayFlat(false)
   if (measure.points.length) clearMeasure()
   else if (measure.on) toggleMeasure()
@@ -3188,7 +3297,7 @@ function editPins(event) {
 
 // Stift ziehen verschiebt ihn, Klick ohne Ziehen entfernt ihn. Vor OrbitControls (capture), damit die Ansicht stillhält.
 renderer.domElement.addEventListener('pointerdown', (event) => {
-  if (event.button !== 0 || measure.on || layFlat.on) return
+  if (event.button !== 0 || measure.on || layFlat.on || faceText.on) return
   const connector = connectorAt(event)
   if (!connector) return
   event.stopImmediatePropagation()
@@ -3200,7 +3309,7 @@ renderer.domElement.addEventListener('pointerdown', (event) => {
 renderer.domElement.addEventListener('pointermove', (event) => {
   const drag = split.drag
   if (!drag) {
-    if (split.markers && activeCut() && !measure.on) renderer.domElement.style.cursor = connectorAt(event) ? 'grab' : ''
+    if (split.markers && activeCut() && !measure.on && !faceText.on) renderer.domElement.style.cursor = connectorAt(event) ? 'grab' : ''
     return
   }
   if (!drag.moved && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) <= 4) return
@@ -4950,6 +5059,78 @@ function showLayFlatResult(text) {
   layFlatHintTimer = setTimeout(() => { if (!layFlat.on) layFlatHint.hidden = true }, 3000)
 }
 
+// --- Text auf eine Fläche: Klick auf eine ebene Fläche, die IDE fragt nach dem Text und schreibt ihn in die .scad ---
+
+const faceText = { enabled: false, on: false, marker: null }
+const faceTextHint = document.createElement('div')
+faceTextHint.className = 'measure-hint top'
+faceTextHint.hidden = true
+document.body.appendChild(faceTextHint)
+
+/** Die IDE bietet das Werkzeug an (nur in der Vorschau einer .scad, die als Ganzes gezeigt wird). */
+function setFaceTextEnabled(enabled) {
+  if (faceText.enabled === !!enabled) return
+  faceText.enabled = !!enabled
+  if (!faceText.enabled) { setFaceText(false); clearFaceText() }
+  buildToolbar()
+}
+
+function setFaceText(on) {
+  if (faceText.on === on) return
+  faceText.on = on
+  if (on) {
+    if (measure.on) toggleMeasure()
+    if (layFlat.on) setLayFlat(false)
+    clearFaceText()
+  }
+  faceTextHint.hidden = !on
+  faceTextHint.textContent = labels['faceText.hint'] || 'Click the flat face that gets the text · Esc cancels'
+  renderer.domElement.style.cursor = on || measure.on ? 'crosshair' : ''
+  updateToolbar()
+}
+
+/** Hervorhebung der gewählten Fläche weg (Dialog geschlossen oder neues Modell). */
+function clearFaceText() {
+  if (!faceText.marker) return
+  scene.remove(faceText.marker)
+  faceText.marker.traverse((child) => { child.geometry?.dispose(); child.material?.dispose() })
+  faceText.marker = null
+  requestRender()
+}
+
+/**
+ * Angeklickte Fläche an die IDE: Punkt, Normale nach außen und Randkanten in Koordinaten der Datei. Runde Wände gehen
+ * nicht - der Text läge nur auf einem schmalen Streifen auf.
+ */
+function pickTextFace(hit) {
+  if (!hit || hit.faceIndex == null) return
+  const net = holeNet()
+  const offset = net.offsets.get(hit.object)
+  if (offset === undefined) return
+  const start = offset + hit.faceIndex
+  const wall = fitWall(net, start, hit.point)
+  // Ab 25° (weniger als 15 Seiten) gelten die Seiten eines Vielecks als eben: Auf einer achteckigen Dose hat Text Platz
+  if (wall.hole?.faces?.size > wall.plane.size && !isFlatSide(net, wall.plane, 25)) {
+    faceTextHint.textContent = labels['faceText.round'] || 'This wall is round - click a flat face'
+    return
+  }
+  const { group, boundary } = faceMarker(net, wall.plane)
+  clearFaceText()
+  faceText.marker = group
+  scene.add(group)
+  requestRender()
+  const toFile = (fileRoot() || model).matrixWorld.clone().invert()
+  // Die angeklickte Seite zählt (Netze mit verdrehter Umlaufrichtung) - auch in der orthografischen Ansicht
+  const normal = net.normal(start).clone().normalize()
+  if (normal.dot(raycaster.ray.direction) > 0) normal.negate()
+  normal.transformDirection(toFile)
+  const p = new Vector3()
+  const edges = []
+  for (let i = 0; i < boundary.length; i += 3) edges.push(...p.set(boundary[i], boundary[i + 1], boundary[i + 2]).applyMatrix4(toFile).toArray())
+  setFaceText(false)
+  host.send({ type: 'faceText', point: hit.point.clone().applyMatrix4(toFile).toArray(), normal: normal.toArray(), edges })
+}
+
 function applyTransform(kind, mode, values, position) {
   const root = fileRoot()
   if (!root) return
@@ -5007,7 +5188,7 @@ function previewColor({ key, color }) {
 let partsDown = null
 renderer.domElement.addEventListener('pointerdown', (event) => { partsDown = { x: event.clientX, y: event.clientY } })
 renderer.domElement.addEventListener('pointerup', (event) => {
-  if (!palette || palette.parts === false || measure.on || layFlat.on || !partsDown || event.button !== 0 || !model) return
+  if (!palette || palette.parts === false || measure.on || layFlat.on || faceText.on || !partsDown || event.button !== 0 || !model) return
   const moved = Math.hypot(event.clientX - partsDown.x, event.clientY - partsDown.y)
   partsDown = null
   if (moved > 4) return
@@ -5017,7 +5198,7 @@ renderer.domElement.addEventListener('pointerup', (event) => {
   select(hit?.object.name || null)
 })
 
-window.scadSphere = { setSplitConnector, toggleSplitCut, suggestOrientations, proposeBedCuts, describe, recordTurntable, recordAnimation, setPrintActions, setSplit, computeSplit, requestSplit, setDimensions, keepMeasure, clearKept, setCaret, load, setTools, setTheme, setStatus, showEmpty, setMessages, expandMessages, fit, snapshot, state, setBed, setSection, setMeasure, setAnimation, setPalette, previewColor, selectPart, openTransform, setPrint }
+window.scadSphere = { setFaceTextEnabled, clearFaceText, setSplitConnector, toggleSplitCut, suggestOrientations, proposeBedCuts, describe, recordTurntable, recordAnimation, setPrintActions, setSplit, computeSplit, requestSplit, setDimensions, keepMeasure, clearKept, setCaret, load, setTools, setTheme, setStatus, showEmpty, setMessages, expandMessages, fit, snapshot, state, setBed, setSection, setMeasure, setAnimation, setPalette, previewColor, selectPart, openTransform, setPrint }
 
 if (init.theme) setTheme(init.theme)
 else scene.background = new Color('#f7f8fa')

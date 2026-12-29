@@ -93,13 +93,7 @@ class ModelFileEditor(private val project: Project, private val file: VirtualFil
         // In eine vorgeschlagene Lage drehen: wie Transformieren, nur für Formate, die das Plugin schreiben kann
         viewer.setPrintActions(pillars = false, orient = if (file.extension?.lowercase() in setOf("stl", "3mf", "obj", "off", "amf")) "mesh" else null)
         viewer.fileKey = file.path
-        viewer.onUndo = { redo -> undoRedo(redo) }
-        // ⌘Z/⇧⌘Z: Kürzel der IDE-Aktionen Undo/Redo direkt am Browser anmelden, der Promoter gibt ihnen Vorrang vor
-        // „Rückgängig“ der IDE bzw. des Browsers (wie die Kürzel im LatherIt-Plugin)
-        for ((redo, id) in listOf(false to IdeActions.ACTION_UNDO, true to IdeActions.ACTION_REDO)) {
-            ViewerUndoAction { undoRedo(redo) }
-                .registerCustomShortcutSet(ActionManager.getInstance().getAction(id).shortcutSet, viewer.component, this)
-        }
+        installViewerUndo(project, this, viewer)
         viewer.onPalette = { action, key, part -> MeshColorEditing(project, file, viewer, root, currentPalette).handle(action, key, part) }
         viewer.onTransform = { part, matrix -> MeshColorEditing(project, file, viewer, root, currentPalette).transform(part, matrix) }
         // Teilen per OpenSCAD-import(): nur Formate, die OpenSCAD einlesen kann
@@ -221,12 +215,6 @@ class ModelFileEditor(private val project: Project, private val file: VirtualFil
         return refs
     }
 
-    private fun undoRedo(redo: Boolean) {
-        val undo = UndoManager.getInstance(project)
-        val available = if (redo) undo.isRedoAvailable(this) else undo.isUndoAvailable(this)
-        if (available) if (redo) undo.redo(this) else undo.undo(this)
-    }
-
     /** Für den Screenshot-Helfer: Funktion im Viewer aufrufen (z. B. `selectPart`, `openTransform`). */
     fun invokeViewer(function: String, argument: Any?) = viewer.invoke(function, argument)
 
@@ -247,7 +235,26 @@ class ModelFileEditor(private val project: Project, private val file: VirtualFil
     }
 }
 
-/** Undo/Redo aus dem 3D-Viewer (Teile-Liste). */
+/**
+ * ⌘Z/⇧⌘Z im Viewer nimmt Änderungen an der Datei von [editor] zurück. Die Kürzel der IDE-Aktionen Undo/Redo hängen direkt am
+ * Browser, der Promoter gibt ihnen Vorrang vor „Rückgängig“ der IDE bzw. des Browsers (wie die Kürzel im LatherIt-Plugin).
+ * [done] läuft nach einem ausgeführten Schritt.
+ */
+internal fun installViewerUndo(project: Project, editor: FileEditor, viewer: ModelViewer, done: () -> Unit = {}) {
+    fun perform(redo: Boolean) {
+        val undo = UndoManager.getInstance(project)
+        if (!(if (redo) undo.isRedoAvailable(editor) else undo.isUndoAvailable(editor))) return
+        if (redo) undo.redo(editor) else undo.undo(editor)
+        done()
+    }
+    viewer.onUndo = ::perform
+    for ((redo, id) in listOf(false to IdeActions.ACTION_UNDO, true to IdeActions.ACTION_REDO)) {
+        ViewerUndoAction { perform(redo) }
+            .registerCustomShortcutSet(ActionManager.getInstance().getAction(id).shortcutSet, viewer.component, editor)
+    }
+}
+
+/** Undo/Redo aus dem 3D-Viewer. */
 class ViewerUndoAction(private val perform: () -> Unit) : DumbAwareAction() {
     override fun actionPerformed(e: AnActionEvent) = perform()
 }

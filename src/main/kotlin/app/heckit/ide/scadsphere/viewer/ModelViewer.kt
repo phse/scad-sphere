@@ -83,6 +83,15 @@ class ModelViewer(parent: Disposable) : Disposable {
     /** Druckprüfung: in eine vorgeschlagene Lage drehen (Matrix 3×4, zeilenweise, Koordinaten der Datei). */
     var onOrient: ((DoubleArray) -> Unit)? = null
 
+    /** Werkzeug „Text auf eine Fläche“: angeklickter Punkt, Normale und Randkanten der Fläche (Koordinaten der Datei). */
+    var onFaceText: ((point: DoubleArray, normal: DoubleArray, edges: DoubleArray) -> Unit)? = null
+
+    /** Knopf „Text auf eine Fläche“ zeigen bzw. ausblenden. */
+    fun setFaceTextEnabled(enabled: Boolean) = call("setFaceTextEnabled", enabled)
+
+    /** Hervorhebung der angeklickten Fläche wegnehmen. */
+    fun clearFaceText() = call("clearFaceText", null)
+
     /** Gespeicherte Drehung bzw. Animation als GIF (Bytes). */
     var onGif: ((ByteArray) -> Unit)? = null
 
@@ -299,6 +308,13 @@ class ModelViewer(parent: Disposable) : Disposable {
                 ?.let { onPillars?.invoke(it) }
             "orient" -> message.get("matrix")?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asDouble }?.takeIf { it.size == 12 }
                 ?.let { onOrient?.invoke(it.toDoubleArray()) }
+            "faceText" -> {
+                fun numbers(key: String) = message.get(key)?.takeIf { it.isJsonArray }?.asJsonArray?.map { it.asDouble }?.toDoubleArray() ?: DoubleArray(0)
+                val point = numbers("point")
+                val normal = numbers("normal")
+                val edges = numbers("edges")
+                if (point.size == 3 && normal.size == 3 && edges.size % 6 == 0) onFaceText?.invoke(point, normal, edges)
+            }
             "gif" -> message.get("data")?.asString?.substringAfter("base64,", "")?.takeIf { it.isNotEmpty() }
                 ?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }?.let { onGif?.invoke(it) }
             "description" -> message.get("id")?.asInt?.let { descriptions[it]?.complete(message) }
@@ -326,11 +342,12 @@ class ModelViewer(parent: Disposable) : Disposable {
         "tool.fit", "tool.iso", "tool.top", "tool.front", "tool.right", "tool.colors", "tool.colors.none", "tool.edges", "tool.ortho", "tool.grid",
         "tool.render", "tool.stop", "tool.customizer", "tool.customizer.none",
         "messages.error", "messages.warning", "messages.echo", "triangles", "points", "parseError", "noWebGl",
-        "tool.bed", "tool.bed.none", "tool.measure", "tool.measure.none", "tool.measure.playing", "tool.measureDistance", "tool.measureAngle", "tool.measureDiameter", "tool.measureHole", "measure.holeHint", "measure.noHole", "measure.hole", "measure.pin", "measure.length", "measure.cone", "measure.sphere", "measure.sphereHole", "measure.circumference", "measure.torus", "measure.torusGroove", "measure.outerInner", "measure.tube", "measure.centerline", "tool.measureArea", "measure.areaHint", "measure.perimeter", "measure.areaCount", "measure.planar", "measure.cylinderWall", "measure.coneWall", "measure.sphereWall", "measure.torusWall", "measure.collinear", "tool.section", "tool.section.none",
+        "tool.bed", "tool.bed.none", "tool.measure", "tool.measure.none", "tool.measure.playing", "tool.measureDistance", "tool.measureAngle", "tool.measureDiameter", "tool.measureHole", "measure.holeHint", "measure.noHole", "measure.hole", "measure.pin", "measure.length", "measure.cone", "measure.sphere", "measure.sphereHole", "measure.circumference", "measure.torus", "measure.torusGroove", "measure.outerInner", "measure.tube", "measure.centerline", "tool.measureArea", "measure.areaHint", "measure.perimeter", "measure.areaCount", "measure.planar", "measure.outline", "measure.cylinderWall", "measure.coneWall", "measure.sphereWall", "measure.torusWall", "measure.collinear", "tool.section", "tool.section.none",
         "tool.print", "tool.print.none", "print.title", "print.overhang", "print.overhangTip", "print.none", "print.contact", "print.contactTip", "print.closed", "print.open", "print.nonManifold", "print.openTip", "print.solidTip", "print.thin", "print.thinTip", "print.off", "section.split", "tool.dimensions", "tool.dimensions.none", "tool.measureKeep", "tool.measureKeep.none", "tool.measureClearKept", "tool.measureClearKept.none",
         "section.flip", "bed.tooLarge", "bed.outside", "bed.below",
         "print.islands", "print.islandsTip", "print.pillars", "print.pillarsTip", "print.orient", "print.orientTip", "print.orientRow", "print.orientNow", "print.orientKeep", "print.orientApply",
         "split.connector.pins", "split.connector.filament", "split.connector.pegs", "split.connector.dovetail", "split.connectorTip", "split.addCut", "split.clearCuts", "split.propose", "split.proposeTip", "split.cuts", "split.editHint", "split.editHintDovetail", "split.viewHint", "split.removeCut", "section.splitCuts", "section.valueTip", "measure.keepHere", "measure.removeKept",
+        "tool.faceText", "tool.faceText.none", "faceText.hint", "faceText.round",
         "tool.imagePng", "tool.gifTurntable", "tool.gifAnimation", "tool.gifAnimation.none", "gif.recording",
         "tool.image", "tool.image.none", "animation.play", "animation.pause", "animation.steps", "tool.views", "tool.display", "tool.more", "tool.left", "tool.back", "tool.bottom",
         "tool.parts", "tool.parts.none", "parts.title", "parts.pick", "parts.separate", "parts.empty", "parts.create", "parts.count",

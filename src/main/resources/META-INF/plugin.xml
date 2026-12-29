@@ -30,6 +30,8 @@
       (<code>spacing = (length - 70) / (hooks - 1)</code> → <code>= 34</code>, with the Customizer values).</li>
   <li><b>Print hardware</b> from Generate: screw holes (also countersunk), nut traps, holes for heat-set inserts, magnet pockets,
       snap-fit hooks, print-in-place and living hinges, a chamfer against elephant's foot and a box with lid as modules of their own, with one clearance setting.</li>
+  <li><b>Text on a face</b>: click a face in the 3D preview and enter a text - engraved or raised, it is written into the code as
+      <code>linear_extrude() text()</code>, turned and moved onto the face.</li>
   <li>Inspections: unused parameters and variables, variables assigned twice, unused <code>use</code>, missing arguments,
       deprecated modules and arguments (<code>assign</code>, <code>child</code>, <code>import_stl</code>, ...).
       Quick fixes and intentions: create an unknown module or function, inline a variable, extract a module, toggle <code>#</code>,

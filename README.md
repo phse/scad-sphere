@@ -190,6 +190,7 @@ also used for the preview)
   length) - also for a rounded edge (part of a ring) or a groove. Draws the rims or the outline. Flat faces and other
   shapes give no result. *Area* takes a click on a face: a flat face (all neighbors in the same plane) or, on a round
   wall, the whole wall; shows the area and the perimeter (all edges at the rim of the selection) and highlights it.
+  A flat face with holes, engraved or raised text in it also shows area and perimeter of its whole outline.
   Shift+click adds more faces or removes them again. Esc clears the measurement.
 - **Section**: a cutting plane across X, Y or Z of the file (also when another axis points up) with a slider and a
   field for the exact position; the cut faces are filled and hatched.
@@ -235,6 +236,16 @@ also used for the preview)
   normals of the twelve largest flat faces as the side facing down: little overhang first, then much contact with the
   bed, then low height; equivalent orientations only once. A click on a suggestion turns the model: mesh files like
   *Lay face on bed*, a `.scad` gets `translate([…]) rotate(…)` before every object at the top level (one undo step).
+- **Text on a face** (button with the T, preview of a `.scad`): click a flat face, then enter the text in a dialog - engraved
+  or raised, size (height of capital letters), depth, font and turn. The dialog shows the outline of the face as seen from
+  outside with the text in its real size; drag the text to move it, or align it left,
+  center or right and top, center or bottom with a distance in mm (from the visible letters to the edge of the outline's
+  bounding box; `halign`/`valign` in the code match, so another text keeps its distance). The size fits the face until you change it. Raised text is
+  added at the end of the file as `translate(…) rotate(…) linear_extrude(…) text(…)`; engraved text is a small module
+  `engraved_text_1()` that cuts it out of its children, with a call in front of every object at the top level. Position and turn
+  are fixed numbers: they don't follow when dimensions change. Round walls are refused, and the button is hidden while a single
+  module is shown or the file uses `$t`. Text sits upright on standing and sloped faces; on the underside it reads correctly
+  after turning the part over towards you.
 - **Animation**: files that use `$t` get a bar with play, a slider and the number of steps. Each step is one OpenSCAD run
   with `-D $t=…`; computed steps are kept until the code, the Customizer or an included file changes.
 - **Save view** (camera button): as PNG, as a **turntable GIF** (36 frames once around the model, at most 480 px) or the
@@ -402,6 +413,7 @@ project with its own `screenshots.txt`.
 | `render/PrintAnalysis.kt` | Print check and cross-sections without the viewer (MCP tools): the same algorithms as the viewer in Kotlin |
 | `lang/ScadFonts.kt`, `lang/ScadFontCompletion.kt` | Names from the font files, completion with preview in `font = "…"` |
 | `editor/PrintHardware.kt`, `editor/PrintFixes.kt` | *Print Hardware…*; support pillars and print orientation written into the `.scad` |
+| `editor/FaceText.kt`, `editor/FaceTextDialog.kt` | *Text on a face*: coordinates on the clicked face, code, dialog with preview |
 | `mcp/ScadToolset.kt` | MCP tools `scad_render`, `scad_parameters`, `scad_export`, `scad_print_check`, `scad_section`, `scad_view`, `scad_render_time` |
 | `render/RenderProfile.kt`, `RenderTimes.kt`, `editor/RenderTimeAction.kt` | *Measure Render Time*: plan from the PSI, runs with `*` on the siblings, times per line |
 | `lang/ScadMakerWorld.kt`, `resources/makerworld/fonts.txt` | MakerWorld check: bundled libraries, upload names, installed fonts, `// font`/`// color` |

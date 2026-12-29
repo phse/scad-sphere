@@ -227,7 +227,7 @@ html, body {
   pointer-events: none;
 }
 
-.measure-label .parts { color: var(--muted); font-size: 11px; }
+.measure-label .parts { color: var(--muted); font-size: 11px; white-space: pre-line; }
 .measure-label:not(.side) { display: flex; align-items: center; gap: 6px; }
 .measure-label.side { display: flex; align-items: flex-start; gap: 6px; }
 .measure-label[hidden] { display: none; }

@@ -33,12 +33,15 @@ import com.intellij.openapi.actionSystem.Separator
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.application.ReadAction
+import com.intellij.openapi.editor.ScrollType
 import com.intellij.openapi.editor.event.CaretEvent
 import com.intellij.openapi.editor.event.CaretListener
 import com.intellij.openapi.editor.event.DocumentEvent
 import com.intellij.openapi.editor.event.DocumentListener
 import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.components.service
 import com.intellij.openapi.fileEditor.FileEditor
+import com.intellij.openapi.fileEditor.FileEditorManager
 import com.intellij.openapi.fileEditor.FileEditorPolicy
 import com.intellij.openapi.fileEditor.FileEditorProvider
 import com.intellij.openapi.fileEditor.FileEditorState
@@ -137,6 +140,8 @@ class ScadPreviewEditor(private val project: Project, private val file: VirtualF
 
     val isRendering: Boolean get() = current != null
 
+    internal val viewerForTest: JComponent get() = viewer.component
+
     /** Die Datei hat Parameter für den Customizer. */
     val hasParameters: Boolean get() = customizer.hasParameters
 
@@ -148,6 +153,10 @@ class ScadPreviewEditor(private val project: Project, private val file: VirtualF
         viewer.onPillars = { pillars -> PrintFixes.insertPillars(project, file, pillars) }
         viewer.onOrient = { matrix -> PrintFixes.applyOrientation(project, file, matrix) }
         viewer.setPrintActions(pillars = true, orient = "scad")
+        // Text auf eine Fläche, Stützsäulen, Drehen: dort zurücknehmen, wo geklickt wurde - und gleich neu rechnen
+        installViewerUndo(project, this, viewer) { schedule(0) }
+        viewer.onFaceText = ::onFaceText
+        updateFaceText()
         viewer.onSplit = { message ->
             val request = SplitForPrint.Request.of(message)
             val exe = OpenScad.executable()
@@ -231,10 +240,40 @@ class ScadPreviewEditor(private val project: Project, private val file: VirtualF
         focusBanner.text = name?.let { ScadSphereBundle.message("preview.module.only", it) } ?: ""
         focusBanner.isVisible = name != null
         root.revalidate()
+        updateFaceText()
         fitNext = true
         caretKey = null
         // Symbol am Zeilenrand (zeigen / wieder alles zeigen) auffrischen
         PsiManager.getInstance(project).findFile(file)?.let { DaemonCodeAnalyzer.getInstance(project).restart(it, "SCAD Sphere: module shown in the preview") }
+        schedule(0)
+    }
+
+    /**
+     * „Text auf eine Fläche“ nur für das ganze, stehende Modell: Bei einem einzeln gezeigten Modul oder mitten in einer
+     * Animation passen die Koordinaten der Ansicht nicht zur Datei.
+     */
+    private fun updateFaceText() = viewer.setFaceTextEnabled(focusModule == null && !animated)
+
+    /** Fläche angeklickt: nach dem Text fragen und ihn in die Datei schreiben. */
+    private fun onFaceText(point: DoubleArray, normal: DoubleArray, edges: DoubleArray) {
+        val doc = document ?: return viewer.clearFaceText()
+        // Seit dem gezeigten Stand geändert: Die Fläche liegt vielleicht schon woanders
+        if (isRendering || doc.modificationStamp != shownStamp) {
+            viewer.clearFaceText()
+            FaceText.notify(project, ScadSphereBundle.message("faceText.stale"))
+            if (!isRendering) schedule(0)
+            return
+        }
+        val dialog = FaceTextDialog(project, FaceText.Face(point, normal, edges))
+        val accepted = dialog.showAndGet()
+        viewer.clearFaceText()
+        if (!accepted) return
+        val inserted = FaceText.insert(project, file, dialog.face, dialog.choice(), ScadCustomizer.defines(project, file).isNotEmpty()) ?: return
+        // Zeigt den neuen Code im Editor daneben; bei „nur beim Speichern/auf Knopfdruck“ käme das Modell sonst nicht nach
+        project.service<FileEditorManager>().getEditors(file).filterIsInstance<TextEditorWithPreview>().firstOrNull()?.textEditor?.editor?.let { editor ->
+            editor.caretModel.moveToOffset(inserted.coerceAtMost(doc.textLength))
+            editor.scrollingModel.scrollToCaret(ScrollType.MAKE_VISIBLE)
+        }
         schedule(0)
     }
 
@@ -452,6 +491,7 @@ class ScadPreviewEditor(private val project: Project, private val file: VirtualF
         val now = document?.let { CsgOverlay.usesTime(it.text) } ?: false
         if (now == animated) return
         animated = now
+        updateFaceText()
         frames.clear()
         if (!now) stopPlaying()
         frame = 0

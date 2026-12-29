@@ -208,7 +208,7 @@ folder (`scad-sphere/<file>.3mf`) and opened in the slicer. `.stl`, `.3mf`, `.ob
 | Angle | 3, the second is the vertex | angle in degrees, length of both legs |
 | Diameter | 3 on a circle (e.g. the edge of a hole) | diameter, radius, the circle; "–" if the points lie on a line |
 | Round shape | 1 on a hole, pin, cone, sphere or ring | diameter, plus length, circumference etc. depending on the shape |
-| Area | 1 face, Shift+click adds or removes more | area and perimeter |
+| Area | 1 face, Shift+click adds or removes more | area and perimeter; for one flat face with holes or text in it also those of the whole outline |
 
 Corners of the clicked triangle snap within 12 px. Choosing the active mode again or Esc ends measuring.
 The pin in the label (or *Keep this measurement*) leaves the result in the view, the trash button next to a kept
@@ -234,6 +234,22 @@ orientations are listed once, *Now* shows the current one for comparison. A clic
 keeps its lowest point: mesh files are transformed like *Lay face on bed*, a `.scad` gets the same
 `translate([…]) rotate(…)` before every object at the top level (module calls, `if`, blocks; not `echo`/`assert`).
 Trying another suggestion combines it with the rotation already there, so there is always one.
+
+## Text on a face
+
+In the preview of a `.scad`, the button with the T waits for a click on a flat face and then asks for the text. The dialog
+draws the face as seen from outside; dragging moves the text, *Horizontal* and *Vertical* align it at an edge
+with a distance in mm or in the center (there the distance shifts it), *Fit to the face* picks the size (at most 80 % of
+the width and 60 % of the height).
+
+| Kind | Code |
+| --- | --- |
+| Raised | one statement at the end of the file, `translate(…) rotate(…) translate(…) linear_extrude(…) text(…);` |
+| Engraved | module `engraved_text_1()` at the end, which subtracts the text from its children, and `engraved_text_1()` in front of every object at the top level (behind `#` and `!`, not for `*` and `%`) |
+
+The text starts 0.1 mm inside the face (raised) or sticks out by 0.1 mm (engraved), so that no thin gaps or skins remain.
+Position and turn are fixed numbers and don't follow the model. If the file chooses its parts with `if`, the text applies to
+every part. The button is hidden while a single module is shown and for files that use `$t`.
 
 ## Saving the view
 

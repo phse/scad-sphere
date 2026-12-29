@@ -96,6 +96,19 @@ intellijPlatform {
             untilBuild = provider { null }
         }
         changeNotes = """
+            <h3>1.12.0</h3>
+            <ul>
+              <li><b>Text on a face</b>: click a flat face in the preview of a <code>.scad</code> (new button in the toolbar), enter a
+                  text, engraved or raised. The dialog shows the face with the text on it: drag it to its place or align it left,
+                  right, top, bottom or in the center with an exact distance to the edge; choose size, depth, font and turn. The <code>.scad</code> gets <code>linear_extrude() text()</code>, turned and moved onto the face - also
+                  on sloped faces and the underside, never mirrored. Engraving puts one call in front of the objects and leaves the
+                  rest of the code as it is; one undo step, also with Cmd/Ctrl+Z in the 3D view.</li>
+              <li>Undo and redo in the 3D view of a <code>.scad</code> work for everything written from there (text, support
+                  pillars, print orientation).</li>
+              <li>Measuring the area of a flat face with holes, engraved or raised text also shows area and perimeter of the whole
+                  outline.</li>
+              <li>Fix: measuring the area of a flat side next to rounded corners measured the whole rounded wall.</li>
+            </ul>
             <h3>1.11.0</h3>
             <ul>
               <li>Fonts for <code>text()</code>: completion of the installed fonts and their styles in <code>font = "..."</code>,
